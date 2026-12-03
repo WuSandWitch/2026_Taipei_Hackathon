@@ -99,23 +99,33 @@ Cloud Run 需要「已啟用計費」的 GCP 專案（免費額度對這個服�
 | Workflow | 觸發 | 做什麼 |
 |---|---|---|
 | `.github/workflows/ci.yml` | 每次 push 與 PR | 前端 `vue-tsc` + build、後端 `compileall` + import 檢查、`docker build` |
-| `.github/workflows/deploy.yml` | push 到 `main`（限 `backend/`、`frontend/` 變動）或手動 | 部署 Cloud Run → 煙霧測試 `/health` → 用後端網址 build 前端 → 部署 Firebase Hosting |
 
-CI 不需要任何 secret。部署用 **Workload Identity Federation**，沒有長期金鑰檔案 ——
-repo 依比賽規定必須公開，service account key 一旦外流等於整個 GCP 專案外流。
+CI 不需要任何 secret，fork 來的 PR 也能跑。
 
-一次性設定（會修改 GCP IAM，請本人執行）：
+**比賽結束後已撤除自動部署（2026/12/03）。** 原本還有一個 `deploy.yml`：push 到 `main`
+就部署 Cloud Run + Firebase Hosting，認證走 Workload Identity Federation 而不是長期金鑰檔案
+（repo 依比賽規定必須公開，service account key 一旦外流等於整個 GCP 專案外流）。
+那個 workflow 已經移除，GCP 專案 `bus-assist-2026` 也連同 Cloud Run 服務、Artifact
+Registry 與 Firebase Hosting 網站一起刪除，所以這個 repo 裡**沒有任何會自動部署或
+自動產生費用的東西**。線上 demo 網址 `bus-assist-2026.web.app` 已失效（上面「畫面」
+區塊的截圖是 repo 內的檔案，不受影響）；原始碼、Dockerfile 與部署腳本都完整保留，
+照下面的步驟可以重新長回來。
+
+要接手重新部署的人：
 
 ```bash
-./scripts/setup-cicd.sh
+./scripts/deploy.sh        # 手動部署到你自己的 GCP 專案（見上一節）
+./scripts/setup-cicd.sh    # 想恢復自動部署時先跑這個
 ```
 
-它會建立 `github-deployer` service account、授權、建立 workload identity pool 與
-provider（用 `attribute-condition` 鎖死只有本 repo 能用），並寫入三個 GitHub
-repo variable：`GCP_PROJECT_ID`、`GCP_WIF_PROVIDER`、`GCP_DEPLOY_SA`。
+`setup-cicd.sh` 會建立 `github-deployer` service account、授權、建立 workload identity
+pool 與 provider（用 `attribute-condition` 鎖死只有本 repo 能用），並寫入三個 GitHub
+repo variable：`GCP_PROJECT_ID`、`GCP_WIF_PROVIDER`、`GCP_DEPLOY_SA`（這三個 variable
+也已經從 repo 設定裡刪掉了）。部署 workflow 本身要自己放回去，可以從 git 歷史取回：
+`git show f951ce1:.github/workflows/deploy.yml`。
 
-**TDX 金鑰不在 GitHub。** 它掛在 Cloud Run 的服務設定上，`deploy.yml` 刻意不帶
-`--set-env-vars`，重新部署會原封不動保留現有環境變數。這樣金鑰只存在一個地方。
+**TDX 金鑰從來沒有進 GitHub。** 它只存在本機的 `backend/.env` 和 Cloud Run 的服務設定上
+（已隨專案一起刪除）。`deploy.yml` 當時刻意不帶 `--set-env-vars`，就是為了讓金鑰只有一個落點。
 
 ## 資料來源
 所有欄位都對照 TDX 線上 OpenAPI spec（`公共運輸-公車`，2026/11/07 查證）確認過，
